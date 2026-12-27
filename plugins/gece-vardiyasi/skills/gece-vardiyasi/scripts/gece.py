@@ -432,35 +432,25 @@ class Is:
 # ---------- sandbox ----------
 
 def codex_ayar():
-    """Kullanıcının codex ayarından yalnızca model ve Windows sandbox seçimini alır.
+    """Kullanıcının codex ayarından yalnızca model seçimini alır.
 
-    Dosyanın kalanı bilerek yüklenmez: oradaki MCP sunucuları sandbox dışında çalışır."""
+    Dosyanın kalanı bilerek yüklenmez: oradaki MCP sunucuları sandbox dışında çalışır.
+    Windows'ta 'elevated' kipi zorunlu, çünkü öteki kipler interneti kesmiyor."""
+    c = ["-c", "windows.sandbox=elevated"] if WIN else []
     yol = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "config.toml"
     try:
         import tomllib
         a = tomllib.loads(yol.read_text(encoding="utf-8"))
-    except ImportError:
-        return []
-    except (OSError, ValueError):
-        return []
-    c = []
+    except (ImportError, OSError, ValueError):
+        return c
     for anahtar in ("model", "model_reasoning_effort"):
         if re.fullmatch(r"[\w.:/-]+", str(a.get(anahtar, ""))):
             c += ["-c", f"{anahtar}={a[anahtar]}"]
-    w = a.get("windows", {}).get("sandbox") if isinstance(a.get("windows"), dict) else None
-    if isinstance(w, str) and re.fullmatch(r"\w+", w):
-        c += ["-c", f"windows.sandbox={w}"]
-    if isinstance(a.get("features"), dict) and a["features"].get("prefer_mxc") is True:
-        c += ["-c", "features.prefer_mxc=true"]
     return c
 
 
 class Sandbox:
     """Codex'in 'sandbox' komutu. Kullanılmadan önce gerçekten sınırladığı denenir."""
-    adaylar = (["sandbox", "-P", ":workspace"],
-               ["sandbox", "windows" if WIN else "macos" if sys.platform == "darwin" else "linux",
-                "--permissions-profile", ":workspace"])
-
     def __init__(self, kok):
         self.on, self.sorun = None, "codex kurulu değil"
         if not shutil.which("codex"):
@@ -468,35 +458,33 @@ class Sandbox:
         kok = Path(kok)
         kok.mkdir(parents=True, exist_ok=True)
         dis = kok / "sinama-disari.txt"
-        for aday in self.adaylar:
-            d = Path(tempfile.mkdtemp(prefix="sinama-", dir=kok))
+        d = Path(tempfile.mkdtemp(prefix="sinama-", dir=kok))
+        sil(dis)
+        try:
+            on = coz(["codex", "sandbox", "-P", ":workspace", *codex_ayar(), "--"])
+            shutil.copy(Path(__file__).with_name("sina.py"), d)  # sandbox skill klasörünü okuyamayabilir
+            r = subprocess.run([*on, sys.executable, str(d / "sina.py"), str(dis)], cwd=d, timeout=90,
+                               capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               env=ortam(), stdin=subprocess.DEVNULL)
+            m = re.search(r"SINAMA(\{.*\})", r.stdout)
+            s = json.loads(m.group(1)) if m else None
+            if not s:
+                self.sorun = "sandbox başlamadı: " + " ".join((r.stderr or r.stdout).split())[:300]
+            elif not s["ic"]:
+                self.sorun = "sandbox çalışma klasörüne de yazdırmıyor"
+            elif s["dis"] or dis.exists():
+                self.sorun = "sandbox dışarıya yazmayı ENGELLEMİYOR"
+            elif s["ag"] == "acik":
+                self.sorun = "sandbox interneti ENGELLEMİYOR"
+            elif s["ag"] == "ulasilamadi" and not self.internet():
+                self.sorun = "internet yok, sandbox'ın ağı kestiği sınanamadı"
+            else:
+                self.on, self.sorun = on, None
+        except (OSError, subprocess.TimeoutExpired) as e:
+            self.sorun = f"sandbox sınanamadı: {e}"
+        finally:
+            sil(d)
             sil(dis)
-            try:
-                on = coz(["codex", *aday, *codex_ayar(), "--"])
-                shutil.copy(Path(__file__).with_name("sina.py"), d)  # sandbox skill klasörünü okuyamayabilir
-                r = subprocess.run([*on, sys.executable, str(d / "sina.py"), str(dis)], cwd=d, timeout=90,
-                                   capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                   env=ortam(), stdin=subprocess.DEVNULL)
-                m = re.search(r"SINAMA(\{.*\})", r.stdout)
-                s = json.loads(m.group(1)) if m else None
-                if not s:
-                    self.sorun = "sandbox başlamadı: " + " ".join((r.stderr or r.stdout).split())[:300]
-                elif not s["ic"]:
-                    self.sorun = "sandbox çalışma klasörüne de yazdırmıyor"
-                elif s["dis"] or dis.exists():
-                    self.sorun = "sandbox dışarıya yazmayı ENGELLEMİYOR"
-                elif s["ag"] == "acik":
-                    self.sorun = "sandbox interneti ENGELLEMİYOR"
-                elif s["ag"] == "ulasilamadi" and not self.internet():
-                    self.sorun = "internet yok, sandbox'ın ağı kestiği sınanamadı"
-                else:
-                    self.on, self.sorun = on, None
-                    return
-            except (OSError, subprocess.TimeoutExpired) as e:
-                self.sorun = f"sandbox sınanamadı: {e}"
-            finally:
-                sil(d)
-                sil(dis)
 
     @staticmethod
     def internet():

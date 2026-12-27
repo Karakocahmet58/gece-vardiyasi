@@ -7,7 +7,7 @@ Sorunu çözmek için betikteki sınırı kaldırma. Çözülmüyorsa geceyi ba�
 Sandbox'ı Codex sağlar, o yüzden Codex kurulu olmalı. Kontrol için Codex'e giriş yapmak gerekmez.
 
 - Codex eskiyse kullanıcıdan güncellemesini iste.
-- Windows: Codex'in kendi ayar dosyasındaki Windows sandbox seçimini güncel Codex belgesine bakarak yap. Sonra kullanıcı Codex'i bir kez elle açıp istediği adımları tamamlasın. Olmazsa projeyi ve betiği WSL2 içinde kullan.
+- Windows: betik Codex'in yönetici izni isteyen `elevated` sandbox kipini kullanır, çünkü öteki kipler interneti kesmiyor. İlk sınamada Windows izin penceresi çıkabilir, kullanıcı bilgisayar başındayken sına. İzni kullanıcı kendisi verir. Olmazsa projeyi ve betiği WSL2 içinde kullan.
 - Windows'ta sandbox Python'u bulamıyorsa Python kullanıcı klasöründe duruyor ya da Microsoft Store'dan gelmiş olabilir. Bütün kullanıcılara açık bir Python gerekir.
 - Linux: sistemde bubblewrap olmalı.
 - "internet yok" yazıyorsa bağlantıyı düzeltip yeniden sına.
