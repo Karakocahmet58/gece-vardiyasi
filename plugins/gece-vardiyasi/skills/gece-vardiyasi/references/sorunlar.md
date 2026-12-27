@@ -1,0 +1,30 @@
+# Sorunlar
+
+Sorunu çözmek için betikteki sınırı kaldırma. Çözülmüyorsa geceyi başlatma, kullanıcıya durumu söyle.
+
+## "sandbox YOK"
+
+Sandbox'ı Codex sağlar, o yüzden Codex kurulu olmalı. Kontrol için Codex'e giriş yapmak gerekmez.
+
+- Codex eskiyse kullanıcıdan güncellemesini iste.
+- Windows: Codex'in kendi ayar dosyasındaki Windows sandbox seçimini güncel Codex belgesine bakarak yap. Sonra kullanıcı Codex'i bir kez elle açıp istediği adımları tamamlasın. Olmazsa projeyi ve betiği WSL2 içinde kullan.
+- Windows'ta sandbox Python'u bulamıyorsa Python kullanıcı klasöründe duruyor ya da Microsoft Store'dan gelmiş olabilir. Bütün kullanıcılara açık bir Python gerekir.
+- Linux: sistemde bubblewrap olmalı.
+- "internet yok" yazıyorsa bağlantıyı düzeltip yeniden sına.
+
+Sandbox olmadan Claude Code, OpenCode ve Copilot yine çalışabilir. İşler "kontrol edilmedi" olarak kalır, kontrolü sabah farkı okuduktan sonra çalıştır.
+
+## Agent kullanılmıyor
+
+- Claude Code: kısıtlı kip (restricted) gerekir, güncel sürümde var.
+- OpenCode: "izin ayarı doğrulanamadı" yazıyorsa sürüm izin biçimini değiştirmiş olabilir. `OPENCODE_IZIN` değerini OpenCode'un güncel izin belgesine göre düzelt.
+- Copilot: izin seçenekleri eski sürümde yok, güncel sürüm gerekir.
+- "giriş yapılmamış": agent'ı elle aç, giriş yap, sonra geceyi `devam` seçeneğiyle sürdür.
+
+## Kontrol gece başarısız, elle çalışınca geçiyor
+
+Sandbox'ta internet yoktur, çalışma ve geçici klasör dışına yazılamaz, gizli ortam değişkenleri gelmez. Günlüğü `.denetim/gunluk/` içinde oku. Yerel ağ portu açan testler de takılabilir. Gece için bunları içermeyen bir test komutu seç.
+
+## Betiği değiştirdiysen
+
+Testler eklentinin GitHub deposundaki `tests` klasöründe. Sahte agent kullanır, kullanım harcamaz.

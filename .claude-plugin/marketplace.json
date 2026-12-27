@@ -1,0 +1,15 @@
+{
+  "name": "gece-vardiyasi-skill",
+  "description": "Gece vardiyası: overnight work for coding agents, in Turkish",
+  "owner": {
+    "name": "Ahmet Karakoç",
+    "url": "https://github.com/Karakocahmet58"
+  },
+  "plugins": [
+    {
+      "name": "gece-vardiyasi",
+      "source": "./plugins/gece-vardiyasi",
+      "description": "Overnight work for your coding agents, with instructions in Turkish. You approve a plan in the evening and review the results in the morning."
+    }
+  ]
+}
