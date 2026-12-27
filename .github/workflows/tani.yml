@@ -1,0 +1,27 @@
+name: Tani
+on:
+  push:
+    branches: [tani-windows]
+jobs:
+  t:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: npm install -g @openai/codex@0.180.0
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          mkdir C:\w | Out-Null; cd C:\w
+          copy "$env:GITHUB_WORKSPACE\plugins\gece-vardiyasi\skills\gece-vardiyasi\scripts\sina.py" .
+          $py=(Get-Command python).Source
+          foreach($m in 'yok','elevated','unelevated','mxc'){
+            $c=@(); if($m -eq 'mxc'){$c=@('-c','features.prefer_mxc=true')}elseif($m -ne 'yok'){$c=@('-c',"windows.sandbox=$m")}
+            Write-Host "##### $m cmd"; codex sandbox -P :workspace @c -- cmd.exe /d /c "echo merhaba" 2>&1 | Out-String | Write-Host
+            Write-Host "rc $LASTEXITCODE"
+            Write-Host "##### $m python"; codex sandbox -P :workspace @c -- $py C:\w\sina.py C:\disari.txt 2>&1 | Out-String | Write-Host
+            Write-Host "rc $LASTEXITCODE disari: $(Test-Path C:\disari.txt)"; Remove-Item C:\disari.txt -ErrorAction SilentlyContinue
+          }
+          exit 0
