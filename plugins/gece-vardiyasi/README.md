@@ -51,7 +51,7 @@ The Codex sandbox limits writing, not reading: Codex can read other files on you
 
 ## Help
 
-Report problems at [GitHub issues](https://github.com/Karakocahmet58/gece-vardiyas-/issues), and security problems as described in [SECURITY.md](https://github.com/Karakocahmet58/gece-vardiyas-/blob/main/SECURITY.md). The [privacy notes](https://github.com/Karakocahmet58/gece-vardiyas-/blob/main/PRIVACY.md) list the same data points.
+Report problems at [GitHub issues](https://github.com/Karakocahmet58/gece-vardiyasi/issues), and security problems as described in [SECURITY.md](https://github.com/Karakocahmet58/gece-vardiyasi/blob/main/SECURITY.md). The [privacy notes](https://github.com/Karakocahmet58/gece-vardiyasi/blob/main/PRIVACY.md) list the same data points.
 
 The idea of using leftover agent usage overnight comes from [sleepytoken](https://github.com/erkamyaman/sleepytoken) by Erkam Yaman. This is a separate implementation and is not affiliated with it.
 

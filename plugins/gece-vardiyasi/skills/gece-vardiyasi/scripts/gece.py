@@ -480,7 +480,7 @@ class Sandbox:
                 m = re.search(r"SINAMA(\{.*\})", r.stdout)
                 s = json.loads(m.group(1)) if m else None
                 if not s:
-                    self.sorun = "sandbox başlamadı: " + (r.stderr or r.stdout).strip()[-200:]
+                    self.sorun = "sandbox başlamadı: " + " ".join((r.stderr or r.stdout).split())[:300]
                 elif not s["ic"]:
                     self.sorun = "sandbox çalışma klasörüne de yazdırmıyor"
                 elif s["dis"] or dis.exists():

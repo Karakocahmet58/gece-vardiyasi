@@ -4,7 +4,7 @@ Sen uyurken Codex, Claude Code, OpenCode ve Copilot'a iş yaptıran Claude skill
 
 A Claude skill that gives your coding agents work while you sleep. You approve a plan in the evening and review the results in the morning. The instructions are in Turkish. [English description](plugins/gece-vardiyasi/README.md).
 
-[![CI](https://github.com/Karakocahmet58/gece-vardiyas-/actions/workflows/ci.yml/badge.svg)](https://github.com/Karakocahmet58/gece-vardiyas-/actions/workflows/ci.yml)
+[![CI](https://github.com/Karakocahmet58/gece-vardiyasi/actions/workflows/ci.yml/badge.svg)](https://github.com/Karakocahmet58/gece-vardiyasi/actions/workflows/ci.yml)
 
 ## Nasıl çalışır
 
@@ -21,7 +21,7 @@ Neyin çalıştığı, neyin nereye gittiği ve sınırlar [eklentinin README'si
 Python 3.9 veya üstü, git ve giriş yapılmış en az bir agent gerekir. Testlerin gece çalışması için Codex kurulu olmalı.
 
 ```bash
-claude plugin marketplace add Karakocahmet58/gece-vardiyas-
+claude plugin marketplace add Karakocahmet58/gece-vardiyasi
 claude plugin install gece-vardiyasi@gece-vardiyasi-skill
 ```
 
