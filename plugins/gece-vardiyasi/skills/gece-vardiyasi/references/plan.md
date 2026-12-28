@@ -31,12 +31,12 @@ Betik bilinmeyen alan görürse başlamaz, böylece yazım hatası sessizce geç
 | `ad` | Zorunlu. Küçük harf, rakam ve tire |
 | `istek` | Zorunlu. Ne yapılacağı ve gereken bağlam |
 | `bitti_olcutu` | Zorunlu. Ölçülebilir cümleler listesi |
-| `repo` | Git deposunun yolu. Yoksa boş bir proje açılır |
+| `repo` | Git deposunun kök klasörü. Yoksa boş bir proje açılır |
 | `hazirlik` | Agent'tan önce bir kez çalışan komutlar. İnternet açıktır, sandbox yoktur |
 | `kontrol` | Sandbox içinde, internetsiz çalışan komutlar. Hepsi 0 ile bitmeli |
 | `planla` | `true` ise agent koddan önce `.gece/PLAN.md` yazar. Bir çalıştırma daha harcar |
 | `web` | `true` ise agent web'de arama yapabilir. `copilot` ile kullanılamaz |
-| `dokunma` | Değişirse geri alınacak yollar, örnek `["migrations/*", "public/logo.svg"]` |
+| `dokunma` | Değişirse geri alınacak yollar, örnek `["migrations/*", "public/logo.svg"]`. Var olan bir yol kalıp sayılmaz, `app/[slug]` olduğu gibi korunur |
 
 `web` yalnızca aramayı açar, Codex'in kabuk komutları yine internetsizdir. Okunan bir sayfa agent'ı yanıltıp depo içeriğini aramaya ya da bir adrese yazdırabilir. Araştırma işlerini `repo` vermeden aç, özel kodla birlikte kullanacaksan önce kullanıcıya sor.
 

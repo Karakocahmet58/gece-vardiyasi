@@ -140,7 +140,8 @@ def oldur(p):
 def calistir(argv, cwd, gunluk, girdi="", env=None, sure=600, dur=None):
     """Komutu çalıştırır, çıktısını dosyaya yazar. (çıkış kodu ya da None, neden) döner."""
     basla = time.monotonic()
-    secenek = {} if WIN else {"start_new_session": True}
+    # Kilidi çocuk da tutar. Betik zorla öldürülürse yaşayan agent bitmeden --devam başlayamaz.
+    secenek = {} if WIN else {"start_new_session": True, "pass_fds": tuple(Kilit.acik)}
     with tempfile.TemporaryFile() as g, open(gunluk, "wb") as c:
         g.write(girdi.encode("utf-8"))
         g.seek(0)
@@ -212,6 +213,8 @@ class Uyanik:
 
 class Kilit:
     """Aynı gece klasöründe iki çalıştırıcı olmasın. Süreç ölürse kilidi işletim sistemi bırakır."""
+    acik = []
+
     def __init__(self, yol):
         self.f = open(yol, "a+b")
         try:
@@ -223,7 +226,13 @@ class Kilit:
                 import fcntl
                 fcntl.flock(self.f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            raise Hata("bu gece klasöründe zaten çalışan bir vardiya var")
+            self.f.close()
+            raise Hata("bu gece klasöründe zaten çalışan bir vardiya ya da ondan kalan bir agent var")
+        self.acik.append(self.f.fileno())
+
+    def birak(self):
+        self.acik.remove(self.f.fileno())
+        self.f.close()
 
 
 # ---------- plan ----------
@@ -1100,7 +1109,7 @@ class Gece:
             self.durum["bitti"] = simdi().isoformat()
             self.kaydet()
         finally:
-            kilit.f.close()
+            kilit.birak()
         self.bildir()
         yaz(f"rapor: {self.dir / 'RAPOR.md'}")
 
@@ -1378,7 +1387,7 @@ def k_yanit(a):
     (k / "YANIT.md").write_text(metin.strip() + "\n", encoding="utf-8")
     durum["isler"][a.is_adi].update({"durum": "yarim", "not": "yanıtlandı, sürdürülmeyi bekliyor"})
     kaydet(d / "durum.json", json.dumps(durum, ensure_ascii=False, indent=1))
-    kilit.f.close()
+    kilit.birak()
     print(f"Yanıt kaydedildi. Sürdürmek için: calistir --devam \"{d}\"")
 
 

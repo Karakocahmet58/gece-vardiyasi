@@ -29,7 +29,7 @@ Sonra Claude'a "gece vardiyası için küçük bir plan yap ve ön kontrolü ça
 
 ## Durum
 
-Sürüm 0.1.1, erken bir sürüm. Testler sahte agent'larla ve gerçek Codex sandbox'ıyla çalışıyor. Gerçek agent'larla tam bir gece henüz denenmedi. İlk gece tek ve küçük bir iş ver.
+Sürüm 0.2.0, erken bir sürüm. Testler sahte agent'larla ve gerçek Codex sandbox'ıyla çalışıyor. Gerçek agent'larla tam bir gece henüz denenmedi. İlk gece tek ve küçük bir iş ver.
 
 ## Geliştirme
 

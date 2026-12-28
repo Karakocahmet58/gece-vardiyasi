@@ -374,6 +374,61 @@ shutil.rmtree('sabit'); os.symlink({str(disari)!r}, 'sabit')
         self.assertEqual(self.sonuc()[1]["isler"]["topla"]["durum"], "dogrulandi")
         self.assertEqual((self.kok / "claude.sayi").read_text(), "1")  # iş bitmişti, yeniden harcanmadı
 
+    def test_zor_dosya_adlari(self):
+        r2 = self.kok / "Projelerim ğüş" / "web sitesi"
+        shutil.copytree(self.repo, r2)
+        self.repo = r2
+        for ad in ("eski dosya.txt", "şöför's.txt", "taşınan.txt"):
+            (r2 / ad).write_text(ad + "\n", encoding="utf-8")
+        self.g("add", "-A")
+        self.g("commit", "-qm", "adlar")
+        self.agent("claude", "Path('eski dosya.txt').unlink(); Path('şöför\\'s.txt').write_text('yeni', encoding='utf-8')\n"
+                             "Path('yeni klasör').mkdir(); Path('taşınan.txt').rename('yeni klasör/ğ.txt')\n"
+                             "Path('resim.bin').write_bytes(bytes(range(256))); bitti()")
+        self.kos("calistir", self.plan(["claude"], isler=self.uc_is()[:1]))
+        d, _ = self.sonuc()
+        self.kos("al", d, "is1")
+        dal = f"gece/{d.name}-is1"
+        adlar = self.g("-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", dal).splitlines()
+        self.assertNotIn("eski dosya.txt", adlar)
+        self.assertNotIn("taşınan.txt", adlar)
+        self.assertTrue({"resim.bin", "yeni klasör/ğ.txt", "şöför's.txt"} <= set(adlar))
+        self.assertTrue((r2 / "eski dosya.txt").exists())
+        ham = subprocess.run(["git", "show", f"{dal}:resim.bin"], cwd=r2, capture_output=True).stdout
+        self.assertEqual(ham, bytes(range(256)))
+
+    def basla_ve_bekle(self, dosya):
+        e = {**os.environ, "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}"}
+        p = subprocess.Popen([sys.executable, str(BURASI / "gece.py"), "calistir", str(self.plan(["claude"]))],
+                             env=e, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+        for _ in range(200):
+            if list((self.kok / "geceler").glob(f"2*/topla/{dosya}")):
+                break
+            time.sleep(0.2)
+        time.sleep(0.5)
+        return p
+
+    @unittest.skipIf(WIN, "sinyaller farklı")
+    def test_ani_olum_ve_pencere_kapanmasi(self):
+        for sinyal in (signal.SIGKILL, signal.SIGHUP):
+            with self.subTest(sinyal=sinyal):
+                self.agent("claude", "import time; Path('yarim.txt').write_text('x'); time.sleep(30)")
+                p = self.basla_ve_bekle("yarim.txt")
+                p.send_signal(sinyal)
+                p.wait(60)
+                d, s = self.sonuc()
+                if sinyal == signal.SIGHUP:
+                    self.assertEqual(s["isler"]["topla"]["durum"], "yarim")
+                    self.assertTrue(s["isler"]["topla"]["turlar"][0]["degisti"])
+                self.agent("claude", "assert Path('yarim.txt').exists(); " + self.DUZELT)
+                if sinyal == signal.SIGKILL:  # sahipsiz agent hâlâ çalışıyor
+                    self.assertIn("ondan kalan", self.kos("calistir", "--devam", d, kod=1))
+                    subprocess.run(["pkill", "-f", str(self.bin / "claude")], check=True)
+                    time.sleep(0.5)
+                self.kos("calistir", "--devam", d)
+                self.assertIn(self.sonuc()[1]["isler"]["topla"]["durum"], ("dogrulandi", "kontrolsuz"))
+                gece.sil(self.kok / "geceler")
+
     def test_alt_klasor_repo_sayilmaz(self):
         (self.repo / "sabit").mkdir(exist_ok=True)
         c = self.kos("on-kontrol", self.plan(["claude"], isler=[

@@ -21,6 +21,10 @@ Sandbox olmadan Claude Code, OpenCode ve Copilot yine çalışabilir. İşler "k
 - Copilot: izin seçenekleri eski sürümde yok, güncel sürüm gerekir.
 - "giriş yapılmamış": agent'ı elle aç, giriş yap, sonra geceyi `devam` seçeneğiyle sürdür.
 
+## "zaten çalışan bir vardiya ya da ondan kalan bir agent var"
+
+Aynı gece başka bir pencerede sürüyor olabilir. Betik zorla kapatıldıysa agent arkada çalışmayı sürdürüyor olabilir. Kullanıcı agent sürecini kapatsın ya da bitmesini beklesin, sonra geceyi sürdür. Windows'ta bu denetim agent'ı görmez, zorla kapatmadan sonra Görev Yöneticisi'ne baktır.
+
 ## Kontrol gece başarısız, elle çalışınca geçiyor
 
 Sandbox'ta internet yoktur, çalışma ve geçici klasör dışına yazılamaz, gizli ortam değişkenleri gelmez. Günlüğü `.denetim/gunluk/` içinde oku. Yerel ağ portu açan testler de takılabilir. Gece için bunları içermeyen bir test komutu seç.
