@@ -12,6 +12,7 @@
 Python 3.9+, git ve en az bir agent gerekir. Ek paket gerekmez.
 """
 import argparse
+import copy
 import datetime as dt
 import fnmatch
 import html
@@ -32,6 +33,7 @@ import urllib.request
 from pathlib import Path
 
 WIN = os.name == "nt"
+PYTHON = "python" if WIN else "python3"
 AGENTLAR = ("codex", "claude", "opencode", "copilot")
 WEB_AGENTLARI = ("codex", "claude", "opencode")
 ACIK = ("bekliyor", "hazirlaniyor", "suruyor")  # işçilerin alabileceği işler
@@ -82,7 +84,13 @@ def kaydet(yol, metin):
     yol = Path(yol)
     gecici = yol.with_name(yol.name + ".yeni")
     gecici.write_text(metin, encoding="utf-8")
-    os.replace(gecici, yol)
+    for kalan in range(9, -1, -1):
+        try:
+            return os.replace(gecici, yol)
+        except PermissionError:  # Windows'ta tarayıcı ya da virüs tarayıcı dosyayı açık tutuyor olabilir
+            if not kalan:
+                raise
+            time.sleep(0.1)
 
 
 def sil(yol):
@@ -165,8 +173,11 @@ def ortam(izinli=()):
 
 
 def kontrol_ortami():
-    """Sandbox'taki testler commit atarsa imza istenmesin: imza anahtarına ve ağa erişemezler."""
+    """Sandbox'taki testler commit atarsa imza istenmesin: imza anahtarına ve ağa erişemezler.
+
+    Python önbelleği de yazılmaz. Dosya aynı saniyede aynı boyutla değişirse eski kod çalışırdı."""
     e = ortam()
+    e["PYTHONDONTWRITEBYTECODE"] = "1"
     try:
         n = int(e.get("GIT_CONFIG_COUNT", 0))
     except ValueError:
@@ -292,6 +303,9 @@ def plan_oku(yol):
             repo = Path(i["repo"]).expanduser().resolve()
             if git_ham(["rev-parse", "--verify", "HEAD"], repo).returncode:
                 raise Hata(f"{i['ad']}: {repo} commit'i olan bir git deposu değil")
+            ust = Path(git_ham(["rev-parse", "--show-toplevel"], repo).stdout.strip() or repo)
+            if not ust.samefile(repo):
+                raise Hata(f"{i['ad']}: 'repo' deponun kök klasörü olmalı: {ust}")
             i["repo"] = str(repo)
     kok = Path(plan["klasor"]).expanduser().resolve()
     gecici = Path(tempfile.gettempdir()).resolve()
@@ -352,6 +366,8 @@ class Is:
         bos.mkdir(parents=True, exist_ok=True)
         r = git_ham(["--git-dir", str(self.gitdir), "--work-tree", str(self.dir),
                      "-c", f"core.hooksPath={bos}", "-c", "core.fsmonitor=false",
+                     # check-ignore bu seçeneği tanımıyor, tek dosya adıyla çağrıldığı için gerek de yok
+                     *([] if argv[0] == "check-ignore" else ["--literal-pathspecs"]),
                      "-c", "core.bare=false", "-c", "core.longpaths=true", "-c", "core.quotePath=false",
                      "-c", "commit.gpgsign=false", "-c", "user.name=gece-vardiyasi",
                      "-c", "user.email=gece@localhost", *argv], self.dir)
@@ -415,8 +431,7 @@ class Is:
         self.git("add", "-A")
         for b in self.degisen("--cached"):
             if any(p.lower() in KORUNAN_KUCUK for p in b.split("/")) or b.lower().startswith(KORUNAN_ALT) or \
-                    any(fnmatch.fnmatch(b, d) or b.startswith(d.rstrip("/") + "/")
-                        for d in self.t.get("dokunma", [])):
+                    any(self.uyar(b, d) for d in self.t.get("dokunma", [])):
                 geri.add(b)
                 # Agent klasörü bağla değiştirmiş olabilir. Bağın kendisi silinir, gösterdiği yer değil.
                 ust = next((u for u in reversed((self.dir / b).parents)
@@ -427,6 +442,13 @@ class Is:
                 else:
                     self.git("rm", "--quiet", "--cached", "--ignore-unmatch", "--", b)
         return sorted(geri)
+
+    def uyar(self, yol, kural):
+        """'dokunma' kuralı yolu kapsıyor mu? app/[slug] gibi var olan bir yol kalıp sayılmaz."""
+        kural = kural.rstrip("/")
+        if yol == kural or yol.startswith(kural + "/"):
+            return True
+        return not self.git("ls-tree", "refs/gece/bas", "--", kural) and fnmatch.fnmatch(yol, kural)
 
     def degisen(self, *ek):
         c = self.git("diff", "--name-only", "--no-renames", "-z", *ek, "refs/gece/bas")
@@ -596,8 +618,8 @@ def sifirlanma(metin, an=None):
     m = re.search(r"(?:try again|resets?|retry) in\s+((?:\d+\s*(?:d|h|m|s)[a-z]*[\s,]*(?:and\s+)?)+)", metin, re.I)
     if m:
         birim = {"d": 86400, "h": 3600, "m": 60, "s": 1}
-        return an + dt.timedelta(seconds=sum(
-            int(n) * birim[b.lower()] for n, b in re.findall(r"(\d+)\s*([dhms])", m.group(1), re.I)))
+        saniye = sum(int(n) * birim[b.lower()] for n, b in re.findall(r"(\d+)\s*([dhms])", m.group(1), re.I))
+        return an + dt.timedelta(seconds=saniye) if saniye < 60 * 86400 else None
     m = re.search(r"(?:try again at|resets?(?: at)?)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b", metin, re.I)
     if m and (m.group(2) or m.group(3)):
         s, d = int(m.group(1)), int(m.group(2) or 0)
@@ -742,10 +764,14 @@ def kullanim_yazi(k):
 
 # ---------- gece ----------
 
+YARIDA = "gece bitti, kontrol yarıda kaldı"
+
+
 class Gece:
     """Her agent için bir işçi. Bir işi aynı anda yalnızca bir işçi tutar.
 
-    self.k; durum, engel, tutulan ve sayaçları korur."""
+    self.k; durum, engel, tutulan ve sayaçları korur. İşçi işin kendi kopyasını değiştirir ve
+    yayinla() ile paylaşır. Paylaşılan sözlük değişirken öteki işçi onu dosyaya yazıyor olabilir."""
 
     def __init__(self, plan, dir_, durum=None):
         self.plan, self.dir = plan, dir_
@@ -777,11 +803,19 @@ class Gece:
             self.durum["olaylar"] = (self.durum["olaylar"] + [f"{simdi():%H:%M} {metin}"])[-200:]
             yaz(metin)
 
+    def yayinla(self, is_, d):
+        with self.k:
+            self.durum["isler"][is_.ad] = copy.deepcopy(d)
+
     def kaydet(self):
         with self.k:
-            kaydet(self.dir / "durum.json", json.dumps(self.durum, ensure_ascii=False, indent=1))
-            kaydet(self.dir / "RAPOR.md", rapor(self.dir, self.plan, self.durum))
-            kaydet(self.dir / "DURUM.html", sayfa(self.dir, self.plan, self.durum))
+            for ad, metin in (("durum.json", json.dumps(self.durum, ensure_ascii=False, indent=1)),
+                              ("RAPOR.md", rapor(self.dir, self.plan, self.durum)),
+                              ("DURUM.html", sayfa(self.dir, self.plan, self.durum))):
+                try:
+                    kaydet(self.dir / ad, metin)
+                except OSError as e:  # sonraki kayıt yeniden dener, gece bunun için durmaz
+                    yaz(f"{ad} yazılamadı: {e}")
 
     def kalan(self, dk):
         return max(1, min(dk * 60, (self.bitis - simdi()).total_seconds()))
@@ -848,16 +882,17 @@ class Gece:
                     return
                 self.dur.wait(0.5)
                 continue
-            d = self.durum["isler"][is_.ad]
+            with self.k:
+                d = copy.deepcopy(self.durum["isler"][is_.ad])
             harcandi = False
             try:
                 harcandi = self.adim(is_, d, ad)
             except Exception as e:  # bir işin hatası ötekileri durdurmasın
-                with self.k:
-                    d.update(durum="yarim", **{"not": f"çalıştırıcı hatası: {type(e).__name__}: {e}"})
+                d.update(durum="yarim", **{"not": f"çalıştırıcı hatası: {type(e).__name__}: {e}"})
                 self.yaz(f"{is_.ad}: {e}")
             finally:
                 with self.k:
+                    self.yayinla(is_, d)
                     if not harcandi:
                         self.durum["calisma"] -= 1
                     self.tutulan.discard(is_.ad)
@@ -885,7 +920,7 @@ class Gece:
                 except (Hata, OSError) as e:
                     return None, f"kontrol başlatılamadı: {e}"
                 if neden == "gece-bitti":
-                    return None, "gece bitti, kontrol yarıda kaldı"
+                    return None, YARIDA
                 if rc != 0:
                     son = g.read_text(encoding="utf-8", errors="replace")[-6000:]
                     return False, f"$ {' '.join(argv)}\nçıkış kodu: {rc if rc is not None else 'süre doldu'}\n\n{son}"
@@ -893,6 +928,7 @@ class Gece:
 
     def hazirla(self, is_, d):
         d["durum"] = "hazirlaniyor"
+        self.yayinla(is_, d)
         is_.kur()
         for argv in komutlar(is_.t, "hazirlik"):
             g = self.gunluk(is_, "hazirlik")
@@ -909,14 +945,43 @@ class Gece:
             is_.git("update-ref", "refs/gece/bas", "HEAD")
         d["durum"] = "suruyor"
 
+    def degerlendir(self, is_, d, kayit):
+        """'Bitti' diyen işi kontrol eder ve durumunu belirler."""
+        gecti, aciklama = self.kontrol(is_)
+        geri = is_.koru()  # kontrolün çalıştırdığı kod da dosya değiştirebilir
+        d["geri"] = sorted(set(d["geri"]) | set(geri))
+        is_.nokta("gece: kontrol sonrası")
+        if gecti:
+            d["durum"], d["not"] = "dogrulandi", aciklama
+        elif gecti is None and aciklama == YARIDA:
+            kayit["sonuc"] = d["not"] = aciklama  # BITTI.md kalır, --devam doğrudan kontrol eder
+        elif gecti is None:
+            d["durum"], d["not"] = "kontrolsuz", aciklama
+        else:
+            kayit["sonuc"] = "bitti dedi, kontrol başarısız"
+            k = is_.kendi_klasoru()
+            sil(k / "BITTI.md")
+            sil(k / "KONTROL.txt")
+            (k / "KONTROL.txt").write_text(aciklama, encoding="utf-8")
+            d["not"] = "son kontrol başarısız"
+
     def adim(self, is_, d, ad):
         """İşi bir çalıştırma ilerletir. Çalıştırma hakkı harcandıysa True."""
         if d["durum"] != "suruyor":
             self.yaz(f"{ad:<8} ▸ {is_.ad} hazırlanıyor")
             self.hazirla(is_, d)
+            self.yayinla(is_, d)
             self.kaydet()
             if d["durum"] != "suruyor" or self.bitti_mi():
                 return False
+        if d["turlar"] and oku(is_.dir / ".gece" / "BITTI.md"):
+            # Agent işi bitirmişti ama gece kesildi ya da agent sonunda hata verdi. Yeniden harcama.
+            kayit = {"agent": "kontrol", "basla": f"{simdi():%H:%M}", "dk": 0, "gunluk": "", "degisti": False,
+                     "sonuc": "önceki tur kontrol edildi"}
+            self.degerlendir(is_, d, kayit)
+            d["turlar"].append(kayit)
+            self.yaz(f"{'kontrol':<8} · {is_.ad}: {ETIKET[d['durum']] if d['durum'] != 'suruyor' else kayit['sonuc']}")
+            return False
         planla = bool(is_.t.get("planla")) and not d.get("planli")
         self.yaz(f"{ad:<8} ▸ {is_.ad} " + ("(plan)" if planla else f"(tur {d['tur'] + 1}/{self.plan['en_fazla_tur']})"))
         g = self.gunluk(is_, ad)
@@ -943,7 +1008,9 @@ class Gece:
 
         # Limit sözcüğü işin konusu da olabilir. Yalnızca agent başarısızsa limit sayılır.
         if neden == "bitti" and LIMIT.search(cikti) and (rc != 0 or not (degisti or bitti or soru)):
-            z = sifirlanma(cikti) or simdi() + dt.timedelta(minutes=self.plan["limit_bekleme_dk"])
+            z = sifirlanma(cikti)
+            if not z or z <= simdi():  # geçmiş bir saat, agent'ı aralıksız yeniden başlatırdı
+                z = simdi() + dt.timedelta(minutes=self.plan["limit_bekleme_dk"])
             self.engel[ad] = z + dt.timedelta(seconds=5)
             kayit["sonuc"] = f"limit, {z:%d.%m %H:%M} sonrası dener"
             self.yaz(f"{ad:<8} ☾ {kayit['sonuc']}")
@@ -972,21 +1039,7 @@ class Gece:
             d["tur"] += 1
             d["bos"] = 0 if degisti or bitti or soru else d.get("bos", 0) + 1
         if bitti:
-            gecti, aciklama = self.kontrol(is_)
-            geri = is_.koru()  # kontrolün çalıştırdığı kod da dosya değiştirebilir
-            d["geri"] = sorted(set(d["geri"]) | set(geri))
-            is_.nokta("gece: kontrol sonrası")
-            if gecti:
-                d["durum"], d["not"] = "dogrulandi", aciklama
-            elif gecti is None:
-                d["durum"], d["not"] = "kontrolsuz", aciklama
-            else:
-                kayit["sonuc"] = "bitti dedi, kontrol başarısız"
-                k = is_.kendi_klasoru()
-                sil(k / "BITTI.md")
-                sil(k / "KONTROL.txt")
-                (k / "KONTROL.txt").write_text(aciklama, encoding="utf-8")
-                d["not"] = "son kontrol başarısız"
+            self.degerlendir(is_, d, kayit)
         elif soru:
             d["durum"], d["not"] = "soru", "agent bir kararı sana bıraktı"
         elif d["bos"] >= 2:
@@ -1018,6 +1071,9 @@ class Gece:
             with Uyanik():
                 if self.basla > simdi():
                     self.yaz(f"{self.basla:%d.%m %H:%M} bekleniyor")
+                for ad in ("SIGTERM", "SIGHUP", "SIGBREAK"):  # pencere kapanırsa da son hâl kaydedilsin
+                    if hasattr(signal, ad) and threading.current_thread() is threading.main_thread():
+                        signal.signal(getattr(signal, ad), signal.default_int_handler)
                 try:
                     while simdi() < self.basla and not self.bitti_mi():
                         time.sleep(min(5, max(0.1, (self.basla - simdi()).total_seconds())))
@@ -1073,6 +1129,8 @@ def maskele(m):
 
 def k_fikir(a):
     """Depo ve notlardan aday işleri toplar. Sohbet geçmişini okumaz, hiçbir şey göndermez."""
+    if not a.repo and not getattr(a, "not"):
+        raise Hata("--repo ya da --not ile bakılacak yeri ver")
     ham = []  # (kaynak, yer, zaman, metin)
     sinir = time.time() - a.gun * 86400
 
@@ -1101,6 +1159,8 @@ def k_fikir(a):
             not_dosyasi(r / yol, f"{r.name}/{yol}")
     for k in getattr(a, "not") or []:
         k = Path(k).expanduser().resolve()
+        if not k.exists():
+            raise Hata(f"{k} yok")
         for yol in ([k] if k.is_file() else k.rglob("*.md")):
             not_dosyasi(yol, str(yol))
     grup = []
@@ -1184,7 +1244,7 @@ def rapor(dir_, plan, durum):
             continue
         if d["durum"] == "soru":
             s += ["Soru:", "", *["> " + x for x in oku(is_.dir / ".gece" / "SORU.md", 3000).splitlines()], "",
-                  f"Yanıtlamak için: python \"{Path(__file__).resolve()}\" yanit \"{dir_}\" {t['ad']} \"yanıtın\"", ""]
+                  f"Yanıtlamak için: {PYTHON} \"{Path(__file__).resolve()}\" yanit \"{dir_}\" {t['ad']} \"yanıtın\"", ""]
         if b:
             s += ["Bakılacaklar:", "", *["- " + x for x in b], ""]
         s += [f"Değişen dosya: {len(dosya)}" + (f" ({', '.join(dosya[:10])}{'...' if len(dosya) > 10 else ''})"
@@ -1198,7 +1258,7 @@ def rapor(dir_, plan, durum):
             s.append(f"- {x['basla']} {x['agent']}, {x['dk']} dk: {x.get('sonuc', '')} ({x['gunluk']})")
         s += ["", f"Klasör: {is_.dir}"]
         if t.get("repo") and dosya:
-            s.append(f"Almak için: python \"{Path(__file__).resolve()}\" al \"{dir_}\" {t['ad']}")
+            s.append(f"Almak için: {PYTHON} \"{Path(__file__).resolve()}\" al \"{dir_}\" {t['ad']}")
         s.append("")
     return "\n".join(s)
 
@@ -1256,7 +1316,11 @@ def k_on_kontrol(a):
         print("UYARI     " + u)
     if any(i.get("kontrol") for i in plan["isler"]) and not sb.on:
         print("UYARI     sandbox olmadığı için kontroller gece çalışmaz, işler 'kontrol edilmedi' kalır")
-    print(f"plan      {len(plan['isler'])} iş, bitiş {plan['bitis']}, en çok {plan['en_fazla_calisma']} çalıştırma")
+    basla = sonraki(plan["basla"]) if plan["basla"] else simdi()
+    dk = round((sonraki(plan["bitis"], basla) - basla).total_seconds() / 60)
+    if dk < 60:
+        print(f"UYARI     şimdi başlatılırsa geceye yalnızca {dk} dakika kalır")
+    print(f"plan      {len(plan['isler'])} iş, bitiş {plan['bitis']} ({dk // 60} sa {dk % 60} dk sürer), en çok {plan['en_fazla_calisma']} çalıştırma")
     if not uygun:
         raise Hata("kullanılabilir agent yok")
 

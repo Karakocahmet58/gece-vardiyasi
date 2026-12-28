@@ -12,8 +12,10 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 BURASI = Path(__file__).resolve().parents[1] / "plugins/gece-vardiyasi/skills/gece-vardiyasi/scripts"
@@ -329,6 +331,59 @@ shutil.rmtree('sabit'); os.symlink({str(disari)!r}, 'sabit')
         self.assertNotIn("biten", c)
         self.assertNotIn("ghp_", c)
 
+    def test_gecmis_limit_saati_donguye_sokmaz(self):
+        self.agent("claude", "print('Claude AI usage limit reached|1700000000'); sys.exit(1)")
+        p = self.plan(["claude"], limit_bekleme_dk=60)
+        self.kos("calistir", p)
+        self.assertEqual((self.kok / "claude.sayi").read_text(), "1")
+
+    def test_koseli_parantezli_yol_korunur(self):
+        y = self.repo / "app" / "[slug]"
+        y.mkdir(parents=True)
+        (y / "page.tsx").write_text("asıl\n", encoding="utf-8")
+        (self.repo / "app" / "s").mkdir()
+        (self.repo / "app" / "s" / "page.tsx").write_text("öteki\n", encoding="utf-8")
+        self.g("add", "-A")
+        self.g("commit", "-qm", "yol")
+        self.agent("claude", "for a in ('[slug]', 's'): Path('app', a, 'page.tsx').write_text('yeni')\nbitti()")
+        self.kos("calistir", self.plan(["claude"], isler=self.uc_is(dokunma=["app/[slug]/page.tsx"])[:1]))
+        d, s = self.sonuc()
+        self.assertEqual((d / "is1" / "app" / "[slug]" / "page.tsx").read_text(encoding="utf-8"), "asıl\n")
+        self.assertEqual((d / "is1" / "app" / "s" / "page.tsx").read_text(encoding="utf-8"), "yeni")
+
+    @unittest.skipUnless(SANDBOX.on, "sandbox çalışmıyor")
+    def test_yarida_kalan_kontrol_devamda_agent_calistirmaz(self):
+        (self.repo / "kontrol.py").write_text(
+            "import time\nfrom topla import topla\nassert topla(2, 3) == 5\ntime.sleep(8)\n", encoding="utf-8")
+        self.g("commit", "-qam", "yavaş")
+        self.agent("claude", self.DUZELT)
+        e = {**os.environ, "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}"}
+        p = subprocess.Popen([sys.executable, str(BURASI / "gece.py"), "calistir", str(self.plan(["claude"]))],
+                             env=e, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+        for _ in range(200):
+            gunluk = [x for x in (self.kok / "geceler").glob("2*/.denetim/gunluk/*kontrol*")]
+            if len(gunluk) >= 2:  # ilk kontrol ve agent'tan sonraki
+                break
+            time.sleep(0.2)
+        time.sleep(1)
+        (self.sonuc()[0] / "DUR").write_text("", encoding="utf-8")
+        self.assertEqual(p.wait(60), 0)
+        d, s = self.sonuc()
+        self.assertEqual(s["isler"]["topla"]["durum"], "yarim")
+        self.kos("calistir", "--devam", d)
+        self.assertEqual(self.sonuc()[1]["isler"]["topla"]["durum"], "dogrulandi")
+        self.assertEqual((self.kok / "claude.sayi").read_text(), "1")  # iş bitmişti, yeniden harcanmadı
+
+    def test_alt_klasor_repo_sayilmaz(self):
+        (self.repo / "sabit").mkdir(exist_ok=True)
+        c = self.kos("on-kontrol", self.plan(["claude"], isler=[
+            {"ad": "alt", "repo": str(self.repo / "sabit"), "istek": "x", "bitti_olcutu": ["y"]}]), kod=1)
+        self.assertIn("kök klasörü", c)
+
+    def test_fikir_yer_ister(self):
+        self.assertIn("HATA", self.kos("fikir", kod=1))
+        self.assertIn("HATA", self.kos("fikir", "--not", self.kok / "yok", kod=1))
+
     def test_giris_yoksa_agent_hemen_cikar(self):
         self.agent("claude", "print('Error: Not logged in.'); sys.exit(1)")
         self.kos("calistir", self.plan(["claude"]))
@@ -376,6 +431,59 @@ shutil.rmtree('sabit'); os.symlink({str(disari)!r}, 'sabit')
             self.assertIn("HATA", self.kos("on-kontrol", self.plan(["claude"], isler=isler, **ek), kod=1))
 
 
+class DurumKaydiTesti(unittest.TestCase):
+    """Bir işçi durumu değiştirirken öteki kaydederse gece çökmemeli."""
+
+    def setUp(self):
+        self.kok = Path(tempfile.mkdtemp(prefix=".gece-test-", dir=Path.home()))
+        self.addCleanup(gece.sil, self.kok)
+        (self.kok / ".denetim").mkdir()
+        plan = {**gece.VARSAYILAN, "en_fazla_calisma": 10**6,
+                "isler": [{"ad": f"i{n}", "istek": "x", "bitti_olcutu": ["y"]} for n in range(4)]}
+        self.g = gece.Gece(plan, self.kok)
+
+    def test_ayni_anda_kayit_ve_degisiklik(self):
+        aralik = sys.getswitchinterval()
+        self.addCleanup(sys.setswitchinterval, aralik)
+        sys.setswitchinterval(1e-6)
+        hatalar = []
+
+        def adim(is_, d, ad):
+            for n in range(3000):
+                d[f"alan{n}"] = n
+            for n in range(3000):
+                del d[f"alan{n}"]
+            d["durum"] = "yarim" if d["tur"] else "suruyor"
+            d["tur"] += 1
+            return True
+        self.g.adim = adim
+        asil = self.g.kaydet
+
+        def kaydet_():
+            try:
+                asil()
+            except RuntimeError as e:
+                hatalar.append(e)
+        self.g.kaydet = kaydet_
+        t = [threading.Thread(target=self.g.isci, args=(f"a{n}",)) for n in range(4)]
+        for x in t:
+            x.start()
+        while any(x.is_alive() for x in t):
+            self.g.kaydet()
+        self.assertEqual(hatalar, [])
+
+    def test_acik_tutulan_rapor_geceyi_durdurmaz(self):
+        asil = os.replace
+
+        def dolu(a, b):
+            if str(b).endswith("DURUM.html"):
+                raise PermissionError("başka program kullanıyor")
+            return asil(a, b)
+        with unittest.mock.patch("os.replace", dolu):
+            self.g.kaydet()
+        self.assertTrue((self.kok / "durum.json").exists())
+
+
 class SifirlanmaTesti(unittest.TestCase):
     def test_bicimler(self):
         an = dt.datetime(2026, 12, 28, 1, 0).astimezone()
@@ -385,6 +493,7 @@ class SifirlanmaTesti(unittest.TestCase):
             z = gece.sifirlanma(m, an)
             self.assertEqual((z.day, z.hour, z.minute), b, m)
         self.assertIsNone(gece.sifirlanma("usage limit reached", an))
+        self.assertIsNone(gece.sifirlanma("try again in 99999999999999 days", an))
 
 
 if __name__ == "__main__":
