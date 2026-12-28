@@ -164,6 +164,19 @@ def ortam(izinli=()):
     return e
 
 
+def kontrol_ortami():
+    """Sandbox'taki testler commit atarsa imza istenmesin: imza anahtarına ve ağa erişemezler."""
+    e = ortam()
+    try:
+        n = int(e.get("GIT_CONFIG_COUNT", 0))
+    except ValueError:
+        n = 0
+    for i, ad in enumerate(("commit.gpgsign", "tag.gpgsign"), n):
+        e[f"GIT_CONFIG_KEY_{i}"], e[f"GIT_CONFIG_VALUE_{i}"] = ad, "false"
+    e["GIT_CONFIG_COUNT"] = str(n + 2)
+    return e
+
+
 class Uyanik:
     """Bilgisayarın gece uykuya geçmesini önler. Kapağı kapatmaya karşı korumaz."""
     def __enter__(self):
@@ -867,7 +880,7 @@ class Gece:
             for argv in k:
                 g = self.gunluk(is_, "kontrol")
                 try:
-                    rc, neden = calistir([*self.sandbox.on, *coz(argv, True)], is_.dir, g, env=ortam(),
+                    rc, neden = calistir([*self.sandbox.on, *coz(argv, True)], is_.dir, g, env=kontrol_ortami(),
                                          sure=self.kalan(self.plan["kontrol_dk"]), dur=self.bitti_mi)
                 except (Hata, OSError) as e:
                     return None, f"kontrol başlatılamadı: {e}"

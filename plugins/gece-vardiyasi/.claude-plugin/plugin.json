@@ -1,7 +1,7 @@
 {
   "name": "gece-vardiyasi",
   "displayName": "Gece Vardiyası",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Overnight work for your coding agents, with instructions in Turkish. You approve a plan in the evening, agents work on copies of your projects, tests run in a sandbox, and Claude reviews the results with you in the morning.",
   "author": {
     "name": "Ahmet Karakoç",

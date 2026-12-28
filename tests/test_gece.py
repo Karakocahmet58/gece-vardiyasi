@@ -149,6 +149,19 @@ class GeceTesti(unittest.TestCase):
         self.assertFalse(kacak.exists())
         self.assertEqual(s["isler"]["topla"]["durum"], "yarim")
 
+    @unittest.skipUnless(SANDBOX.on, "sandbox çalışmıyor")
+    def test_kontrol_imza_ayarina_takilmaz(self):
+        ayar = self.kok / "gitconfig"
+        ayar.write_text("[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = olmayan-imza-programi\n", encoding="utf-8")
+        (self.repo / "kontrol.py").write_text(
+            "import subprocess, tempfile\nd = tempfile.mkdtemp()\n"
+            "for a in (['init', '-q'], ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'x']):\n"
+            "    subprocess.run(['git', *a], cwd=d, check=True)\n", encoding="utf-8")
+        self.g("commit", "-qam", "k")
+        self.agent("claude", self.DUZELT)
+        self.kos("calistir", self.plan(["claude"]), env={"GIT_CONFIG_GLOBAL": str(ayar)})
+        self.assertEqual(self.sonuc()[1]["isler"]["topla"]["durum"], "dogrulandi")
+
     def test_limit_dolunca_oteki_agent_devralir(self):
         self.agent("claude", "Path('yarim.txt').write_text('x'); (G/'NOTLAR.md').write_text('devam et')\n"
                              "print('Claude usage limit reached. resets in 3 hours'); sys.exit(1)")
