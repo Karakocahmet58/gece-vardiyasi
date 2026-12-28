@@ -224,12 +224,12 @@ shutil.rmtree('sabit'); os.symlink({str(disari)!r}, 'sabit')
 
     def test_agentlar_ayni_anda_calisir(self):
         kod = ("import time; t = time.time(); time.sleep(3); " + self.DUZELT +
-               f"; open({str(self.kok / 'aralik')!r}, 'a').write(f'{{ad}} {{t}} {{time.time()}}\\n')")
+               f"; Path({str(self.kok)!r}, f'{{ad}}{{n}}.aralik').write_text(f'{{ad}} {{t}} {{time.time()}}')")
         for ad in ("claude", "opencode"):
             self.agent(ad, kod)
         self.kos("calistir", self.plan(["claude", "opencode"], isler=self.uc_is()))
         self.assertEqual({i["durum"] for i in self.sonuc()[1]["isler"].values()}, {"kontrolsuz"})
-        a = [x.split() for x in (self.kok / "aralik").read_text().splitlines()]
+        a = [x.read_text().split() for x in self.kok.glob("*.aralik")]
         self.assertEqual(len(a), 3)  # hiçbir iş iki kez yapılmadı
         self.assertEqual({x[0] for x in a}, {"claude", "opencode"})
         ilk, ikinci = sorted(a, key=lambda x: float(x[1]))[:2]
